@@ -5,7 +5,17 @@ import { useEffect, useState } from 'react';
 
 const KEY = 'sunrise.prefs';
 
-function load() {
+export type Density = 'compact' | 'comfortable';
+
+export interface Prefs {
+  density: Density;
+  pins: string[];
+  salesGoal: number;
+}
+
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+function load(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
     const p = raw ? JSON.parse(raw) : {};
@@ -16,22 +26,22 @@ function load() {
       salesGoal: Number(p.salesGoal) > 0 ? Number(p.salesGoal) : 0
     };
   } catch (e) {
-    console.log(`[${new Date().toISOString()}] [WARN] [prefs/load] ${e.message}`);
+    console.log(`[${new Date().toISOString()}] [WARN] [prefs/load] ${errMsg(e)}`);
     return { density: 'comfortable', pins: [], salesGoal: 0 };
   }
 }
 
-let state = load();
-const listeners = new Set();
+let state: Prefs = load();
+const listeners = new Set<(p: Prefs) => void>();
 
-function emit() {
+function emit(): void {
   listeners.forEach((fn) => fn(state));
 }
-function persist() {
+function persist(): void {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch (e) { console.log(`[${new Date().toISOString()}] [ERROR] [prefs/persist] ${e.message}`); }
+  catch (e) { console.log(`[${new Date().toISOString()}] [ERROR] [prefs/persist] ${errMsg(e)}`); }
 }
-function set(patch) {
+function set(patch: Partial<Prefs>): void {
   state = { ...state, ...patch };
   console.log(`[${new Date().toISOString()}] [INFO] [prefs/set] ${JSON.stringify(patch)}`);
   persist();
@@ -39,33 +49,33 @@ function set(patch) {
 }
 
 export const prefs = {
-  get: () => state,
-  setDensity: (d) => set({ density: d === 'compact' ? 'compact' : 'comfortable' }),
+  get: (): Prefs => state,
+  setDensity: (d: string) => set({ density: d === 'compact' ? 'compact' : 'comfortable' }),
   toggleDensity: () => set({ density: state.density === 'compact' ? 'comfortable' : 'compact' }),
   // pin/unpin order
-  togglePin: (orderId) => {
+  togglePin: (orderId: string): boolean => {
     const has = state.pins.includes(orderId);
     const pins = has ? state.pins.filter((x) => x !== orderId) : [orderId, ...state.pins];
     set({ pins });
     return !has;
   },
-  isPinned: (orderId) => state.pins.includes(orderId),
-  setSalesGoal: (n) => set({ salesGoal: Math.max(0, Number(n) || 0) })
+  isPinned: (orderId: string): boolean => state.pins.includes(orderId),
+  setSalesGoal: (n: number | string) => set({ salesGoal: Math.max(0, Number(n) || 0) })
 };
 
 // React hook — re-render เมื่อ prefs เปลี่ยน
-export function usePrefs() {
-  const [s, setS] = useState(state);
+export function usePrefs(): Prefs {
+  const [s, setS] = useState<Prefs>(state);
   useEffect(() => {
-    const fn = (next) => setS(next);
+    const fn = (next: Prefs) => setS(next);
     listeners.add(fn);
-    return () => listeners.delete(fn);
+    return () => { listeners.delete(fn); };
   }, []);
   return s;
 }
 
 // เรียงออเดอร์: ปักหมุดขึ้นบนสุด (คงลำดับเดิมที่เหลือ)
-export function sortPinned(orders) {
+export function sortPinned<T extends { orderId: string }>(orders: T[]): T[] {
   const pins = state.pins;
   if (!pins.length) return orders;
   return [...orders].sort((a, b) => {

@@ -1,113 +1,66 @@
-# 🐔 Sunrise Admin Dashboard (LIFF)
+# Sunrise Admin
 
-Dashboard หลังบ้านสำหรับแอดมิน Sunrise Cake Cafe — รัน LIFF บน LINE หรือเปิด standalone บนเบราว์เซอร์
+[![CI](https://github.com/LayKanokporn/sunrise-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/LayKanokporn/sunrise-admin/actions/workflows/ci.yml)
 
-## ✨ Features (Phase 1 — read-only)
+Order management dashboard for a small cake cafe (Sunrise Cake Cafe). Admins use it inside LINE (LIFF) or in a browser to see what to bake, what to ship, and what is unpaid. It is in daily use by the cafe team.
 
-- 🗂️ **Kanban** — 4 column รอทำ / พร้อมส่ง / ออกส่ง / ส่งแล้ว + เลือกวัน
-- 📅 **Calendar** — grid 7 วัน คลิกวันเพื่อดูรายละเอียด
-- 🍰 **Production** — รวมเมนูที่ต้องอบ (วันนี้ / พรุ่งนี้ / 3 / 7 วัน)
-- 🔒 Admin-only — เช็คจาก `ADMIN_USER_IDS` ใน Apps Script
-- ♻️ Auto-refresh ทุก 30 วินาที (polling)
-- 📱 Responsive 3 ขนาด: mobile / tablet / desktop
+Thai version: [README.th.md](README.th.md)
 
-## 📦 Setup
+## Features
 
-### 1. Install
+- **Kanban:** four columns (to make, ready to ship, shipping, delivered) with a day picker
+- **Calendar:** 7-day grid; click a day to see its orders
+- **Production:** menu items to bake for today, tomorrow, 3 days, 7 days
+- **KPI, Team, Timeline, Audit log:** monthly stats, a team board, per-order edit history, and who changed what
+- **Order actions:** paid / unpaid, urgent, status, notes, add or remove items, cancel with undo, announce to the LINE group
+- **Search and customer profile** across all orders
+- **Mobile-first:** pull-to-refresh, haptic feedback, offline banner, density toggle, pinned orders
+- **Admin-only:** the LINE user id is checked by the Apps Script backend against an admin list
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| UI | React 18, Tailwind CSS 3, lucide-react |
+| Data fetching | TanStack Query (cache, refetch, polling every 30s) |
+| Auth | LINE LIFF (`@line/liff`) |
+| Backend | Google Apps Script web app over Google Sheets |
+| Build / host | Vite 5, Vercel |
+| Quality | TypeScript (strict) for `src/lib`, Vitest + jsdom, GitHub Actions |
+
+State split: server state lives in TanStack Query; small client state (toasts, preferences) uses tiny module-level stores with a React hook, persisted to `localStorage`.
+
+## Run locally
+
 ```bash
-cd sunrise-admin
 npm install
-```
-
-### 2. ตั้งค่า .env.local
-คัดลอก `.env.example` → `.env.local` แล้วแก้ 2 ค่า:
-
-```env
-VITE_LIFF_ID=<LIFF ID จาก LINE Developers>
-VITE_API_URL=<Apps Script Web App URL .../exec>
-```
-
-### 3. สร้าง LIFF app ใน LINE Developers Console
-1. ไปที่ Provider → channel "ออเดอร์งาน Sunrise" → tab **LIFF**
-2. **Add** new LIFF app:
-   - Name: `Sunrise Admin`
-   - Size: `Full`
-   - Endpoint URL: ใส่ URL ของ Vercel (ตั้งทีหลังก็ได้ — ลอง `http://localhost:5173` ก่อนได้)
-   - Scope: ✅ `profile`, ✅ `openid`
-3. Copy **LIFF ID** ใส่ใน `.env.local`
-
-### 4. รัน dev
-```bash
+cp .env.example .env.local     # set VITE_LIFF_ID and VITE_API_URL
 npm run dev
 ```
-เปิด <http://localhost:5173> — จะ redirect ไป LINE Login
 
-### 5. Deploy บน Vercel
-```bash
-npm run build
-# หรือเชื่อม GitHub → Vercel auto-deploy
-```
+Set `VITE_USE_MOCK=true` to run against built-in mock data with no backend.
 
-ตั้ง env vars ใน Vercel:
-- `VITE_LIFF_ID`
-- `VITE_API_URL`
+| Script | What it does |
+|---|---|
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Vitest, one run |
+| `npm run build` | Production build |
 
-หลัง deploy → เอา URL Vercel กลับไปใส่ที่ LIFF Endpoint URL
+CI runs typecheck, test and build on every push to `main` and every pull request.
 
-## 🗂️ Project Structure
+## Project layout
 
 ```
 src/
-├── main.jsx               # React entry + QueryClient
-├── App.jsx                # Auth gate + Tab routing
-├── index.css              # Tailwind + helpers
-├── lib/
-│   ├── api.js             # fetch wrapper + log
-│   └── auth.jsx           # LIFF init + admin check
-├── components/
-│   ├── TopBar.jsx
-│   ├── TabNav.jsx
-│   └── OrderCard.jsx
-└── pages/
-    ├── Kanban.jsx
-    ├── Calendar.jsx
-    └── Production.jsx
+  components/   cards, modals, bars, toasts
+  pages/        Kanban, Calendar, Production, KPI, Team, Timeline, AuditLog
+  lib/          api, auth, prefs, toast, displayName, haptic, mock (+ tests)
 ```
 
-## 🛡️ Auth Flow
+## Status of the TypeScript migration
 
-```
-1. LIFF init → liff.login() ถ้ายังไม่ login
-2. liff.getProfile() → userId
-3. fetch /?api=verify&uid=<userId>
-4. Apps Script เช็คกับ ADMIN_USER_IDS + NOTIFY_TO_USER_IDS
-5. ผ่าน → show dashboard, ไม่ผ่าน → "🔒 ไม่มีสิทธิ์"
-```
+`src/lib` is being moved to TypeScript first, because every page depends on it. Done: `api`, `displayName`, `haptic`, `prefs`, `toast`. Remaining: `auth`, `useOrderActions`, `usePullToRefresh`, `mock`, then components and pages.
 
-## 📡 API Endpoints (เพิ่มใน Kaija_order.js แล้ว)
+## Security note
 
-| Endpoint | Returns |
-|---|---|
-| `?api=ping` | `{ok, ts}` health check |
-| `?api=verify&uid=U...` | `{ok, isAdmin}` |
-| `?api=orders&date=YYYY-MM-DD` | orders for date |
-| `?api=orders&from=...&to=...` | orders range |
-| `?api=production&from=...&to=...` | aggregated menu by day |
-| `?api=stats&month=MM/YYYY` (BE) | KPI summary |
-
-## 🚧 Roadmap
-
-- **Phase 1** ✅ — Read-only views (Kanban, Calendar, Production)
-- **Phase 2** — POST update: status / urgent / payment / slip URL
-- **Phase 3** — Drag-drop, stats charts, export Excel
-
-## 🐛 Debug
-
-- เปิด console — ทุก API call จะ log timing
-- ถ้า `verify` fail = userId ไม่อยู่ใน admin list → เพิ่มใน `ADMIN_USER_IDS` ใน Apps Script
-- ถ้า CORS error = Apps Script ต้อง deploy เป็น `Anyone` access
-
-## 📝 หมายเหตุ
-
-- Polling 30s — ไม่ใช่ realtime push (Apps Script ไม่ support WebSocket)
-- ถ้า quota Apps Script ตึง → เพิ่ม cache TTL ที่ React Query (`staleTime: 60_000`)
+`VITE_*` values are bundled into the client, so the API URL is public. Write endpoints are protected by an admin check inside the Apps Script, not by hiding the URL.
