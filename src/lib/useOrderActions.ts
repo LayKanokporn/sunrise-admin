@@ -6,14 +6,37 @@ import { api } from './api';
 import { toast } from './toast';
 import { buzz, buzzError } from './haptic';
 
+// Order fields the actions read or patch. Extra fields from the API pass through.
+export interface Order {
+  orderId: string;
+  customerName?: string;
+  status?: string;
+  isUrgent?: boolean;
+  isPassed?: boolean;
+  paymentStatus?: string;
+  [key: string]: unknown;
+}
+
+interface OrdersCache { orders: Order[]; [key: string]: unknown }
+interface Snapshot { key: readonly unknown[]; data: OrdersCache }
+interface ActionResult { ok?: boolean; error?: string; message?: string }
+
+interface RunArgs {
+  orderId: string;
+  patch: Partial<Order>;
+  apiCall: () => Promise<ActionResult>;
+  successMsg: string;
+  undo: { patch: Partial<Order>; apiCall: () => Promise<unknown> } | null;
+}
+
 export function useOrderActions() {
   const qc = useQueryClient();
 
   // หา query keys ที่มี orders แล้ว patch ใน cache (optimistic)
-  function patchOrderInCache(orderId, patch) {
-    const snapshots = [];
+  function patchOrderInCache(orderId: string, patch: Partial<Order>): Snapshot[] {
+    const snapshots: Snapshot[] = [];
     qc.getQueryCache().getAll().forEach((q) => {
-      const data = q.state.data;
+      const data = q.state.data as OrdersCache | undefined;
       if (!data?.orders) return;
       const idx = data.orders.findIndex((o) => o.orderId === orderId);
       if (idx === -1) return;
@@ -26,12 +49,12 @@ export function useOrderActions() {
     return snapshots; // สำหรับ rollback
   }
 
-  function rollback(snapshots) {
+  function rollback(snapshots: Snapshot[]): void {
     snapshots.forEach(({ key, data }) => qc.setQueryData(key, data));
   }
 
   // core runner — optimistic + call API + undo support
-  async function run({ orderId, patch, apiCall, successMsg, undo }) {
+  async function run({ orderId, patch, apiCall, successMsg, undo }: RunArgs): Promise<ActionResult> {
     buzz(10);                                              // ⓪ haptic — รู้สึกกดติด
     const snapshots = patchOrderInCache(orderId, patch);   // ① UI เปลี่ยนทันที
     try {
@@ -55,14 +78,14 @@ export function useOrderActions() {
     } catch (e) {
       rollback(snapshots);                                 // ④ fail → คืนค่าเดิม
       buzzError();
-      toast.error('ล้มเหลว: ' + e.message);
+      toast.error('ล้มเหลว: ' + (e instanceof Error ? e.message : String(e)));
       throw e;
     }
   }
 
   return {
     // ✅ เปลี่ยนสถานะ
-    setStatus: (order, status, label) => run({
+    setStatus: (order: Order, status: string, label?: string) => run({
       orderId: order.orderId,
       patch: { status },
       apiCall: () => api.status(order.orderId, status),
@@ -71,16 +94,16 @@ export function useOrderActions() {
     }),
 
     // 🚨 toggle urgent
-    toggleUrgent: (order) => run({
+    toggleUrgent: (order: Order) => run({
       orderId: order.orderId,
       patch: { isUrgent: !order.isUrgent },
       apiCall: () => api.urgent(order.orderId, !order.isUrgent),
       successMsg: (!order.isUrgent ? '🚨 ตั้งด่วน ' : 'ปลดด่วน ') + (order.customerName || ''),
-      undo: { patch: { isUrgent: order.isUrgent }, apiCall: () => api.urgent(order.orderId, order.isUrgent) }
+      undo: { patch: { isUrgent: order.isUrgent }, apiCall: () => api.urgent(order.orderId, !!order.isUrgent) }
     }),
 
     // 💰 mark paid
-    markPaid: (order) => run({
+    markPaid: (order: Order) => run({
       orderId: order.orderId,
       patch: { paymentStatus: 'Paid' },
       apiCall: () => api.paid(order.orderId),
@@ -89,7 +112,7 @@ export function useOrderActions() {
     }),
 
     // ✅ ส่งแล้ว (shortcut)
-    markDelivered: (order) => run({
+    markDelivered: (order: Order) => run({
       orderId: order.orderId,
       patch: { status: 'completed', isPassed: true },
       apiCall: () => api.status(order.orderId, 'completed'),
@@ -98,7 +121,7 @@ export function useOrderActions() {
     }),
 
     // 🗑️ cancel
-    cancel: (order) => run({
+    cancel: (order: Order) => run({
       orderId: order.orderId,
       patch: { status: '❌ ยกเลิก' },
       apiCall: () => api.cancel(order.orderId),

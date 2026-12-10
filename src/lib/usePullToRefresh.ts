@@ -13,14 +13,14 @@ export function usePullToRefresh() {
     let startY = 0;
     let pulling = false;
 
-    function onTouchStart(e) {
+    function onTouchStart(e: TouchEvent) {
       // เริ่มจับเฉพาะเมื่อ scroll อยู่บนสุด
       if (window.scrollY <= 0) {
         startY = e.touches[0].clientY;
         pulling = true;
       }
     }
-    function onTouchMove(e) {
+    function onTouchMove(e: TouchEvent) {
       if (!pulling) return;
       const dy = e.touches[0].clientY - startY;
       if (dy > 0 && window.scrollY <= 0) {

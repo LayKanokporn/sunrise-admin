@@ -1,16 +1,31 @@
 // Auth + LIFF init context
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, setAuthUid } from './api';
 
-const AuthCtx = createContext(null);
+export interface AuthProfile {
+  userId: string;
+  displayName: string;
+  pictureUrl?: string | null;
+}
+
+export interface AuthState {
+  loading: boolean;
+  isAdmin: boolean;
+  profile: AuthProfile | null;
+  error: string | null;
+}
+
+const AuthCtx = createContext<AuthState | null>(null);
 export const useAuth = () => useContext(AuthCtx);
 
-function log(level, fn, msg, ctx) {
+type Level = 'INFO' | 'WARN' | 'ERROR' | 'TRACE';
+
+function log(level: Level, fn: string, msg: string, ctx?: unknown): void {
   console.log(`[${new Date().toISOString()}] [${level}] [auth/${fn}] ${msg}` + (ctx ? ' | ' + JSON.stringify(ctx) : ''));
 }
 
-export function AuthProvider({ children }) {
-  const [state, setState] = useState({
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({
     loading: true,
     isAdmin: false,
     profile: null,
@@ -66,7 +81,7 @@ export function AuthProvider({ children }) {
         if (!openAccess) {
           const verify = await api.verify(profile.userId);
           log('INFO', 'init', 'verify result', { isAdmin: verify.isAdmin });
-          isAdmin = verify.isAdmin;
+          isAdmin = Boolean(verify.isAdmin);
         } else {
           log('INFO', 'init', 'OPEN_ACCESS=true — skipping verify');
         }
@@ -80,8 +95,9 @@ export function AuthProvider({ children }) {
 
         setState({ loading: false, isAdmin, profile, error: null });
       } catch(e) {
-        log('ERROR', 'init', e.message, { stack: e.stack });
-        setState({ loading: false, isAdmin: false, profile: null, error: e.message });
+        const err = e instanceof Error ? e : new Error(String(e));
+        log('ERROR', 'init', err.message, { stack: err.stack });
+        setState({ loading: false, isAdmin: false, profile: null, error: err.message });
       }
     })();
   }, []);
