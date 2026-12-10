@@ -59,7 +59,7 @@ src/
 
 ## Status of the TypeScript migration
 
-`src/lib` is being moved to TypeScript first, because every page depends on it. Done: `api`, `auth`, `displayName`, `haptic`, `prefs`, `toast`, `useOrderActions`, `usePullToRefresh`. Remaining: `mock`, then components and pages.
+`src/lib` is being moved to TypeScript first, because every page depends on it. Done: `api`, `auth`, `displayName`, `haptic`, `prefs`, `mock`, `toast`, `useOrderActions`, `usePullToRefresh`. Remaining: components and pages.
 
 ## Security note
 

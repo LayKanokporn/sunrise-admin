@@ -1,14 +1,49 @@
 // Mock data — ใช้เมื่อ VITE_USE_MOCK=true (พัฒนา UI โดยไม่ต้องต่อ API)
+export interface MockItem {
+  menuName: string;
+  unit: string;
+  qty: number;
+  unitPrice: number;
+  itemTotal: number;
+}
+
+export interface MockOrder {
+  orderId: string;
+  customerName: string;
+  phone: string;
+  channel: string;
+  deliveryDate: string;
+  deliveryDateISO: string;
+  deliveryTime: string;
+  deliveryType: string;
+  location: string;
+  grandTotal: number;
+  deliveryFee: number;
+  paymentStatus: string;
+  status: string;
+  kitchenStatus: string;
+  isUrgent: boolean;
+  isPassed: boolean;
+  note: string;
+  googleMap: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  items: MockItem[];
+}
+
+interface MenuQty { menuName: string; unit: string; qty: number }
+interface NewItem { menu: string; unit: string; qty: number | string; price: number | string }
+
 const today = new Date();
 // FIX timezone — local date components
-const fmtISO = (d) => {
+const fmtISO = (d: Date): string => {
   const y = d.getFullYear();
   const m = String(d.getMonth()+1).padStart(2,'0');
   const dd = String(d.getDate()).padStart(2,'0');
   return `${y}-${m}-${dd}`;
 };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
-const fmtTH = (d) => {
+const addDays = (d: Date, n: number): Date => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+const fmtTH = (d: Date): string => {
   const dd = String(d.getDate()).padStart(2,'0');
   const mm = String(d.getMonth()+1).padStart(2,'0');
   const yy = d.getFullYear() + 543;
@@ -25,7 +60,7 @@ const menus = [
   { name:'เรดเวลเวท',    unit:'วง',   price:750 }
 ];
 
-function makeOrder(i, dayOffset) {
+function makeOrder(i: number, dayOffset: number): MockOrder {
   const d = addDays(today, dayOffset);
   const shop = shops[i % shops.length];
   const itemCount = 1 + (i % 4);
@@ -61,8 +96,8 @@ function makeOrder(i, dayOffset) {
 }
 
 // สร้าง mock 30 วัน (ย้อนหลัง 10 ถึงล่วงหน้า 20)
-function genAll() {
-  const all = [];
+function genAll(): MockOrder[] {
+  const all: MockOrder[] = [];
   let id = 1;
   for (let off = -10; off <= 20; off++) {
     const cnt = 1 + (Math.abs(off) % 5);
@@ -77,16 +112,17 @@ const ALL = genAll();
 
 export const mock = {
   verify: () => Promise.resolve({ ok:true, isAdmin:true, uid:'mock...' }),
-  orders: (params) => {
+  orders: (params: { date?: string; from?: string; to?: string } = {}) => {
     let rows = ALL;
-    if (params.date) rows = rows.filter(o => o.deliveryDateISO === params.date);
-    if (params.from && params.to) rows = rows.filter(o => o.deliveryDateISO >= params.from && o.deliveryDateISO <= params.to);
+    const { date, from, to } = params;
+    if (date) rows = rows.filter(o => o.deliveryDateISO === date);
+    if (from && to) rows = rows.filter(o => o.deliveryDateISO >= from && o.deliveryDateISO <= to);
     return Promise.resolve({ ok:true, count:rows.length, orders:rows });
   },
-  production: (from, to) => {
+  production: (from: string, to: string) => {
     const rows = ALL.filter(o => o.deliveryDateISO >= from && o.deliveryDateISO <= to);
-    const agg = {};
-    const byDay = {};
+    const agg: Record<string, MenuQty> = {};
+    const byDay: Record<string, Record<string, MenuQty>> = {};
     rows.forEach(o => {
       if (!byDay[o.deliveryDateISO]) byDay[o.deliveryDateISO] = {};
       o.items.forEach(it => {
@@ -110,110 +146,64 @@ export const mock = {
   },
   ping: () => Promise.resolve({ ok:true, ts:new Date().toISOString() }),
   // write — mock just mutates the in-memory array
-  update: (orderId, fields) => {
+  update: (orderId: string, fields?: Partial<MockOrder>) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (!o) return Promise.resolve({ ok:false, error:'not found' });
     Object.assign(o, fields);
     return Promise.resolve({ ok:true });
   },
-  urgent: (orderId, on) => {
+  urgent: (orderId: string, on: boolean) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (o) o.isUrgent = !!on;
     return Promise.resolve({ ok:true });
   },
-  paid: (orderId) => {
+  paid: (orderId: string) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (o) o.paymentStatus = 'Paid';
     return Promise.resolve({ ok:true });
   },
-  unpaid: (orderId) => {
+  unpaid: (orderId: string) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (o) o.paymentStatus = 'Pending';
     return Promise.resolve({ ok:true });
   },
-  announce: (orderId) => Promise.resolve({ ok:true, mode:'single', groups:1 }),
-  announceDay: (date) => Promise.resolve({ ok:true, mode:'today', count:3, groups:1 }),
-  cancel: (orderId) => {
+  announce: (_orderId: string) => Promise.resolve({ ok:true, mode:'single', groups:1 }),
+  announceDay: (_date?: string) => Promise.resolve({ ok:true, mode:'today', count:3, groups:1 }),
+  cancel: (orderId: string) => {
     const i = ALL.findIndex(x => x.orderId === orderId);
     if (i >= 0) ALL.splice(i, 1);
     return Promise.resolve({ ok:true });
   },
-  status: (orderId, value) => {
+  status: (orderId: string, value: string) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (o) o.status = value;
     return Promise.resolve({ ok:true });
   },
-  note: (orderId, value) => {
+  note: (orderId: string, value: string) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (o) o.note = value;
     return Promise.resolve({ ok:true });
   },
-  addItem: (orderId, item) => {
+  addItem: (orderId: string, item: NewItem) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (!o) return Promise.resolve({ ok:false });
-    o.items.push({ menuName:item.menu, unit:item.unit, qty:+item.qty, unitPrice:Math.round(item.price/item.qty), itemTotal:+item.price });
+    o.items.push({ menuName:item.menu, unit:item.unit, qty:+item.qty, unitPrice:Math.round(Number(item.price)/Number(item.qty)), itemTotal:+item.price });
     o.grandTotal += +item.price;
     return Promise.resolve({ ok:true, newGrand:o.grandTotal });
   },
-  removeItem: (orderId, menu) => {
+  removeItem: (orderId: string, menu: string) => {
     const o = ALL.find(x => x.orderId === orderId);
     if (!o) return Promise.resolve({ ok:false });
     const i = o.items.findIndex(x => x.menuName === menu);
     if (i >= 0) { o.grandTotal -= o.items[i].itemTotal; o.items.splice(i,1); }
     return Promise.resolve({ ok:true, newGrand:o.grandTotal });
   },
-  // new mocks
-  search: (q, limit) => {
-    const qq = (q||'').toLowerCase();
-    const rows = ALL.filter(o =>
-      (o.customerName||'').toLowerCase().includes(qq) ||
-      (o.phone||'').includes(qq) ||
-      (o.orderId||'').toLowerCase().includes(qq) ||
-      (o.items||[]).some(it => (it.menuName||'').toLowerCase().includes(qq))
-    ).slice(0, limit||30);
-    return Promise.resolve({ ok:true, count:rows.length, query:q, orders:rows });
-  },
-  customer: (name) => {
-    const nameLow = (name||'').toLowerCase().replace(/\s+/g,'');
-    const rows = ALL.filter(o => {
-      const c = (o.customerName||'').toLowerCase().replace(/\s+/g,'');
-      return c === nameLow || c.includes(nameLow) || nameLow.includes(c);
-    });
-    let totalSpent = 0, totalItems = 0;
-    const menuFreq = {};
-    rows.forEach(o => {
-      totalSpent += o.grandTotal;
-      (o.items||[]).forEach(it => {
-        totalItems += it.qty;
-        menuFreq[it.menuName] = (menuFreq[it.menuName]||0) + it.qty;
-      });
-    });
-    const topMenus = Object.keys(menuFreq).map(k => ({name:k, qty:menuFreq[k]}))
-      .sort((a,b)=>b.qty-a.qty).slice(0,5);
-    return Promise.resolve({
-      ok:true, name, orderCount:rows.length, totalSpent, totalItems, topMenus,
-      orders: rows.sort((a,b)=>b.deliveryDateISO.localeCompare(a.deliveryDateISO))
-    });
-  },
-  menus: () => {
-    const list = [
-      { name:'เค้กมะพร้าว',       perPiece:75,  perWong:750, defaultUnit:'วง', usedCount:25 },
-      { name:'ทีรามิสุ',         perPiece:75,  perWong:750, defaultUnit:'ชิ้น', usedCount:20 },
-      { name:'ชีสเค้กหน้าไหม้',  perPiece:85,  perWong:850, defaultUnit:'วง', usedCount:18 },
-      { name:'เรดเวลเวท',        perPiece:75,  perWong:750, defaultUnit:'วง', usedCount:15 },
-      { name:'เอิร์ลเกรย์',      perPiece:75,  perWong:0,   defaultUnit:'ชิ้น', usedCount:12 },
-      { name:'ชีสทาร์ตบลูเบอร์รี่', perPiece:75, perWong:750, defaultUnit:'วง', usedCount:10 },
-      { name:'เค้กช็อกโกแลต',    perPiece:75,  perWong:750, defaultUnit:'วง', usedCount:8 },
-      { name:'เค้กส้ม',          perPiece:75,  perWong:750, defaultUnit:'วง', usedCount:6 },
-      { name:'นิวยอร์กชีสเค้ก',  perPiece:85,  perWong:850, defaultUnit:'วง', usedCount:5 }
-    ];
-    return Promise.resolve({ ok:true, count:list.length, menus:list });
-  },
-  newcount: (since) => Promise.resolve({
+  // (search / customer / menus are defined below; an earlier duplicate set was dead code)
+  newcount: (since?: string | number) => Promise.resolve({
     ok:true, count: Math.floor(Math.random()*5), since,
     preview: ['ทูบา', 'บ้านปูสวน', 'April Cafe'].slice(0, Math.floor(Math.random()*4))
   }),
-  parseSave: (text) => {
+  parseSave: (_text?: string, _force?: boolean) => {
     const id = 'ORD-' + Date.now();
     ALL.unshift({
       orderId: id, customerName: '(mock จาก parseSave)', phone: '', channel: 'LIFF',
@@ -226,7 +216,7 @@ export const mock = {
     return Promise.resolve({ ok:true, orderId:id, customer:'(mock)', total:500, items:1 });
   },
   // new endpoints
-  search: (q, limit) => {
+  search: (q: string, limit?: number) => {
     const ql = q.toLowerCase();
     const found = ALL.filter(o =>
       o.customerName.toLowerCase().includes(ql) ||
@@ -236,12 +226,12 @@ export const mock = {
     ).slice(0, limit || 30);
     return Promise.resolve({ ok:true, count:found.length, query:q, orders:found });
   },
-  customer: (name) => {
+  customer: (name: string) => {
     const nameLow = name.toLowerCase().replace(/\s+/g,'');
     const found = ALL.filter(o => o.customerName.toLowerCase().replace(/\s+/g,'').includes(nameLow));
     const totalSpent = found.reduce((s,o) => s + o.grandTotal, 0);
     const totalItems = found.reduce((s,o) => s + o.items.reduce((s2,it)=>s2+it.qty,0), 0);
-    const menuFreq = {};
+    const menuFreq: Record<string, number> = {};
     found.forEach(o => o.items.forEach(it => menuFreq[it.menuName] = (menuFreq[it.menuName]||0) + it.qty));
     const topMenus = Object.entries(menuFreq).map(([name,qty])=>({name,qty}))
       .sort((a,b)=>b.qty-a.qty).slice(0,5);
@@ -257,7 +247,7 @@ export const mock = {
       defaultUnit:m.unit, source:'master', usedCount:Math.floor(Math.random()*30)
     }))
   }),
-  audit: (limit) => Promise.resolve({
+  audit: (limit?: number) => Promise.resolve({
     ok:true,
     entries: ALL.slice(0, limit || 50).map((o, i) => ({
       orderId:o.orderId, customerName:o.customerName, status:o.status,
@@ -267,7 +257,7 @@ export const mock = {
     }))
   }),
   // timeline ราย order (mock)
-  orderlog: (orderId) => Promise.resolve({
+  orderlog: (orderId: string) => Promise.resolve({
     ok: true, orderId,
     entries: [
       { at: fmtTH(today) + ' 11:02:08', action: 'status',  by: '📱 เว็บ (พี่หม่อน)' },
