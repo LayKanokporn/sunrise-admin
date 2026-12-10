@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/LayKanokporn/sunrise-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/LayKanokporn/sunrise-admin/actions/workflows/ci.yml)
 
+![React](https://img.shields.io/badge/React_18-61dafb?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white) ![Vite](https://img.shields.io/badge/Vite_5-646cff?logo=vite&logoColor=white) ![Vitest](https://img.shields.io/badge/tested_with-Vitest-6e9f18?logo=vitest&logoColor=white)
+
 Order management dashboard for a small cake cafe (Sunrise Cake Cafe). Admins use it inside LINE (LIFF) or in a browser to see what to bake, what to ship, and what is unpaid. It is in daily use by the cafe team.
 
 Thai version: [README.th.md](README.th.md)
