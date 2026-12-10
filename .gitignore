@@ -5,3 +5,8 @@ dist
 .env.production
 .DS_Store
 *.log
+
+# Apps Script backend holds tokens and IDs: keep local, never commit
+gas/
+# local agent config
+.claude/
